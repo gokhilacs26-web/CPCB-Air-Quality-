@@ -113,7 +113,6 @@ q5_data["Severe_Smog"] = severe_smog_mask
 q5_data["Monsoon_Good_Air"] = good_air_mask
 q5_data["Flagged_Days"] = flagged_days_mask
 
-# Step 4: Calculate AQI statistics
 valid_aqi = aqi_values[~np.isnan(aqi_values)]
 
 mean_aqi = np.mean(valid_aqi)
