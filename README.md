@@ -8,4 +8,5 @@ Python project for CPCB Air quality data ingestion, auditing, analysis, and visu
 
 ## How to Run Ingestion
 ```powershell
-python src/ingestion.py```
+python src/ingestion.py
+```
