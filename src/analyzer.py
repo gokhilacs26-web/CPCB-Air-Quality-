@@ -1,6 +1,12 @@
-import numpy as np  
+from pathlib import Path
+import numpy as np
 import pandas as pd
-air_data = pd.read_csv(r"C:\Users\Lenovo\Desktop\Python\Project\CPCB-Air-Quality-\data\raw\city_day.csv")
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+DATA_PATH = BASE_DIR / "data" / "processed" / "clean_cpcb_city_day.csv"
+
+air_data = pd.read_csv(DATA_PATH)
 air_data["Date"] = pd.to_datetime(air_data["Date"])
 air_data['Month'] = air_data['Date'].dt.month
 def get_season(month):
