@@ -95,15 +95,11 @@ print(air_data[["PM2.5", "PM10"]].isna().sum())
 print("\nMissing values after imputation:")
 print(cleaned_data[["PM2.5", "PM10"]].isna().sum())
 
-
-# Q5 - Severe Smog vs Monsoon Clean Days
-
 q5_data = air_data.copy()
 
-# Step 1: Convert AQI into NumPy array
+
 aqi_values = q5_data["AQI"].to_numpy(dtype=float)
 
-# Step 2: Create Boolean masks
 severe_smog_mask = aqi_values > 300
 
 good_air_mask = (
@@ -113,7 +109,6 @@ good_air_mask = (
 
 flagged_days_mask = severe_smog_mask | good_air_mask
 
-# Step 3: Add Boolean columns
 q5_data["Severe_Smog"] = severe_smog_mask
 q5_data["Monsoon_Good_Air"] = good_air_mask
 q5_data["Flagged_Days"] = flagged_days_mask
@@ -127,7 +122,7 @@ std_aqi = np.std(valid_aqi)
 print("Mean AQI:", mean_aqi)
 print("Standard Deviation:", std_aqi)
 
-# Step 5: Separate coastal and inland cities
+
 coastal_cities = ["Kochi", "Thiruvananthapuram"]
 inland_cities = ["Delhi", "Lucknow"]
 
@@ -139,7 +134,7 @@ inland_records = q5_data[
     q5_data["City"].isin(inland_cities)
 ]
 
-# Step 6: Find common severe smog dates
+# 
 coastal_smog = set(
     coastal_records.loc[
         coastal_records["Severe_Smog"], "Date"
@@ -157,7 +152,7 @@ common_smog_dates = coastal_smog & inland_smog
 print("\nCommon Severe Smog Dates:")
 print(common_smog_dates)
 
-# Step 7: Find common monsoon clean-air dates
+
 coastal_clean = set(
     coastal_records.loc[
         coastal_records["Monsoon_Good_Air"], "Date"
@@ -209,6 +204,7 @@ result = aqi_ols_analysis(air_data)
 print("\nQ6 - OLS Regression Results:")
 print(result)
 
+
 def missing_value_analysis(air_data):
     pollutants = ["PM2.5", "PM10", "NO2", "NH3", "SO2", "CO"]
 
@@ -227,14 +223,29 @@ def missing_value_analysis(air_data):
     interpolation_missing = interpolated.isnull().sum()
     forward_fill_missing = forward_filled.isnull().sum()
 
+    interpolation_average = interpolated.groupby(
+        air_data["City"]
+    ).mean()
+
+    forward_fill_average = forward_filled.groupby(
+        air_data["City"]
+    ).mean()
+
     return {
         "Missing Percentages by City": missing_percentages,
         "Interpolation Remaining Missing": interpolation_missing,
-        "Forward Fill Remaining Missing": forward_fill_missing
+        "Forward Fill Remaining Missing": forward_fill_missing,
+        "Interpolation City-wise Average": interpolation_average,
+        "Forward Fill City-wise Average": forward_fill_average
     }
-air_data = air_data.sort_values(["City", "Date"])
 
+air_data = air_data.sort_values(["City", "Date"])
 q7_result = missing_value_analysis(air_data)
+print("\nCity-wise Averages After Interpolation:")
+print(q7_result["Interpolation City-wise Average"])
+
+print("\nCity-wise Averages After Forward Fill:")
+print(q7_result["Forward Fill City-wise Average"])
 
 print("\nQ7 - Missing Value Percentages:")
 print(q7_result["Missing Percentages by City"])
@@ -321,7 +332,7 @@ long_air_data, pollutant_summary, kochi_top5, delhi_top5 = pollutant_ranking(air
 air_data["Q8_Season"] = pd.cut(
     air_data["Month"],
     bins=[0, 2, 5, 9, 12],
-    labels=["Winter", "Summer", "Monsoon", "PostMonsoon"]
+    labels=["Winter", "Summer", "Monsoon", "Post-Monsoon"]
 )
 
 seasonal_average = air_data.groupby(
