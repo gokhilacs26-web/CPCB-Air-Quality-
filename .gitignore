@@ -1,7 +1,19 @@
+
+# Python cache
 __pycache__/
 *.py[cod]
+
+# Virtual environment
 venv/
+.venv/
 .env
+
+# Raw dataset
+data/raw/city_day.csv
 data/raw/*.csv
+
+# Processed datasets and logs
 data/processed/*.csv
 data/processed/*.log
+
+
