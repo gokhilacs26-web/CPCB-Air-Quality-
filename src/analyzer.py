@@ -1,108 +1,203 @@
-
 import numpy as np  
 import pandas as pd
+air_data = pd.read_csv(r"C:\Users\Lenovo\Desktop\Python\Project\CPCB-Air-Quality-\data\raw\city_day.csv")
+air_data["Date"] = pd.to_datetime(air_data["Date"])
+air_data['Month'] = air_data['Date'].dt.month
 def get_season(month):
 
-    if month in [6, 7, 8, 9]:
-        return "Monsoon"
-
-    elif month in [10, 11]:
-        return "Post-Monsoon"
-
-    elif month in [12, 1, 2]:
+    if month in [12,1,2]:
         return "Winter"
 
-    else:
+    elif month in [3,4,5]:
         return "Summer"
 
-print(get_season(7))
-print(get_season(12))
-print(get_season(4))
+    elif month in [6,7,8,9]:
+        return "Monsoon"
 
-def load_data():
-    file_path = "data/raw/city_day.csv"
-    df = pd.read_csv(file_path)
+    else:
+        return "Post-Monsoon"
+air_data['Season']=air_data['Month'].apply(get_season)
+print(air_data[['Date','Month','Season']].head(10))
 
-    df["Date"] = pd.to_datetime(df["Date"])
 
-    return df
-def add_season_column(df):
-    df["Month"] = df["Date"].dt.month
-    df["Season"] = df["Month"].apply(get_season)
+def add_season_column(air_data):
+    air_data["Month"] = air_data["Date"].dt.month
+    air_data["Season"] = air_data["Month"].apply(get_season)
 
-    return df
-def seasonal_imputation(df):
-    pollutants = ["PM2.5", "PM10"]
-    df = df.copy()
-    groups = df.groupby(["City", "Season"])
+    return air_data
+def seasonal_imputation(air_data):
+    pollutant_names = ["PM2.5", "PM10"]
+    air_data = air_data.copy()
 
-    for _, group in groups:
-        values = group[pollutants].to_numpy(dtype=float)
+    c_m_s_groups = air_data.groupby(["City", "Month", "Season"])
 
-        medians = np.nanmedian(values, axis=0)
+    for group_details, monthly_records in c_m_s_groups:
 
-        missing_rows, missing_cols = np.where(np.isnan(values))
+        values = monthly_records[pollutant_names].to_numpy(dtype=float).copy()
 
-        values[missing_rows, missing_cols] = medians[missing_cols]
+        pollutant_medians = np.nanmedian(values, axis=0)
 
-        df.loc[group.index, pollutants] = values
+        nan_row_positions, nan_col_positions = np.where(np.isnan(values))
 
-    return df
+        for missing_number in range(len(nan_row_positions)):
 
-def compare_coastal_inland(df):
-    coastal_cities = ["Kochi", "Thiruvananthapuram"]
-    inland_cities = ["Delhi", "Lucknow"]
-    coastal = df[df["City"].isin(coastal_cities)]
-    inland = df[df["City"].isin(inland_cities)]
+            row_position = nan_row_positions[missing_number]
+            col_position = nan_col_positions[missing_number]
 
-    coastal_aqi = coastal["AQI"].dropna().to_numpy()
-    inland_aqi = inland["AQI"].dropna().to_numpy()
+            if not np.isnan(pollutant_medians[col_position]):
+                values[row_position, col_position] = pollutant_medians[col_position]
 
-    coastal_severe = coastal_aqi > 300
-    coastal_good = coastal_aqi < 50
+        air_data.loc[monthly_records.index, pollutant_names] = values
 
-    inland_severe = inland_aqi > 300
-    inland_good = inland_aqi < 50
-    coastal_severe_dates = set(
-    coastal.loc[coastal["AQI"] > 300, "Date"]
-    )
+    return air_data
+def verify_imputation(raw_data, cleaned_data):
 
-    inland_severe_dates = set(
-        inland.loc[inland["AQI"] > 300, "Date"]
-    )
-    common_severe_dates = coastal_severe_dates.intersection(
-        inland_severe_dates
-    )
-    "Common Severe Smog Dates": len(common_severe_dates)
+    for pollutant_name in ["PM2.5", "PM10"]:
 
-    results = {
-        "Coastal Mean AQI": np.mean(coastal_aqi),
-        "Inland Mean AQI": np.mean(inland_aqi),
-        "Coastal AQI Std": np.std(coastal_aqi),
-        "Inland AQI Std": np.std(inland_aqi),
-        "Coastal Severe Days": np.sum(coastal_severe),
-        "Inland Severe Days": np.sum(inland_severe),
-        "Coastal Good Days": np.sum(coastal_good),
-        "Inland Good Days": np.sum(inland_good)
-    }
+        missing_indices = raw_data[
+            raw_data[pollutant_name].isna()
+        ].index
 
-    return results
-def multiple_regression(df):
+        imputed_values = cleaned_data.loc[
+            missing_indices, pollutant_name
+        ].to_numpy(dtype=float)
+
+        original_medians = []
+
+        for index in missing_indices:
+
+            city = raw_data.loc[index, "City"]
+            month = raw_data.loc[index, "Month"]
+            season = raw_data.loc[index, "Season"]
+
+            group = raw_data[
+                (raw_data["City"] == city) &
+                (raw_data["Month"] == month) &
+                (raw_data["Season"] == season)
+            ]
+
+            original_medians.append(
+                np.nanmedian(group[pollutant_name])
+            )
+
+        assert np.allclose(
+            imputed_values,
+            original_medians,
+            equal_nan=True
+        )
+
+    print("Imputation verified successfully!")
+cleaned_data = seasonal_imputation(air_data)
+verify_imputation(air_data, cleaned_data)
+print("\nMissing values before imputation:")
+print(air_data[["PM2.5", "PM10"]].isna().sum())
+
+print("\nMissing values after imputation:")
+print(cleaned_data[["PM2.5", "PM10"]].isna().sum())
+
+
+# Q5 - Severe Smog vs Monsoon Clean Days
+
+q5_data = air_data.copy()
+
+# Step 1: Convert AQI into NumPy array
+aqi_values = q5_data["AQI"].to_numpy(dtype=float)
+
+# Step 2: Create Boolean masks
+severe_smog_mask = aqi_values > 300
+
+good_air_mask = (
+    (aqi_values < 50) &
+    (q5_data["Season"].to_numpy() == "Monsoon")
+)
+
+flagged_days_mask = severe_smog_mask | good_air_mask
+
+# Step 3: Add Boolean columns
+q5_data["Severe_Smog"] = severe_smog_mask
+q5_data["Monsoon_Good_Air"] = good_air_mask
+q5_data["Flagged_Days"] = flagged_days_mask
+
+# Step 4: Calculate AQI statistics
+valid_aqi = aqi_values[~np.isnan(aqi_values)]
+
+mean_aqi = np.mean(valid_aqi)
+std_aqi = np.std(valid_aqi)
+
+print("Mean AQI:", mean_aqi)
+print("Standard Deviation:", std_aqi)
+
+# Step 5: Separate coastal and inland cities
+coastal_cities = ["Kochi", "Thiruvananthapuram"]
+inland_cities = ["Delhi", "Lucknow"]
+
+coastal_records = q5_data[
+    q5_data["City"].isin(coastal_cities)
+]
+
+inland_records = q5_data[
+    q5_data["City"].isin(inland_cities)
+]
+
+# Step 6: Find common severe smog dates
+coastal_smog = set(
+    coastal_records.loc[
+        coastal_records["Severe_Smog"], "Date"
+    ].dt.date
+)
+
+inland_smog = set(
+    inland_records.loc[
+        inland_records["Severe_Smog"], "Date"
+    ].dt.date
+)
+
+common_smog_dates = coastal_smog & inland_smog
+
+print("\nCommon Severe Smog Dates:")
+print(common_smog_dates)
+
+# Step 7: Find common monsoon clean-air dates
+coastal_clean = set(
+    coastal_records.loc[
+        coastal_records["Monsoon_Good_Air"], "Date"
+    ].dt.date
+)
+
+inland_clean = set(
+    inland_records.loc[
+        inland_records["Monsoon_Good_Air"], "Date"
+    ].dt.date
+)
+
+common_clean_dates = coastal_clean & inland_clean
+
+print("\nCommon Monsoon Clean-Air Dates:")
+print(common_clean_dates)
+
+
+def aqi_ols_analysis(air_data):
+
     required_columns = ["AQI", "PM2.5", "PM10", "NO2"]
 
-    data = df[required_columns].dropna()
-X = data[["PM2.5", "PM10", "NO2"]].to_numpy()y = data["AQI"].to_numpy()
+    data = air_data[required_columns].dropna()
 
-X = np.column_stack((np.ones(len(X)), X))
+    X = data[["PM2.5", "PM10", "NO2"]].to_numpy()
+    y = data["AQI"].to_numpy()
+
+    X = np.column_stack((np.ones(len(X)), X))
+
     coefficients, residuals, rank, singular_values = np.linalg.lstsq(
         X, y, rcond=None
     )
+
     y_pred = X @ coefficients
 
     ss_total = np.sum((y - np.mean(y)) ** 2)
     ss_residual = np.sum((y - y_pred) ** 2)
 
     r_squared = 1 - (ss_residual / ss_total)
+
     return {
         "Intercept": coefficients[0],
         "PM2.5 Coefficient": coefficients[1],
@@ -110,18 +205,22 @@ X = np.column_stack((np.ones(len(X)), X))
         "NO2 Coefficient": coefficients[3],
         "R-squared": r_squared
     }
-def missing_value_analysis(df):
+result = aqi_ols_analysis(air_data)
+print("\nQ6 - OLS Regression Results:")
+print(result)
+
+def missing_value_analysis(air_data):
     pollutants = ["PM2.5", "PM10", "NO2", "NH3", "SO2", "CO"]
 
-    missing_percentages = df.groupby("City")[pollutants].apply(
+    missing_percentages = air_data.groupby("City")[pollutants].apply(
         lambda group: group.isnull().mean() * 100
     )
 
-    interpolated = df.groupby("City")[pollutants].transform(
+    interpolated = air_data.groupby("City")[pollutants].transform(
         lambda group: group.interpolate(method="linear")
     )
 
-    forward_filled = df.groupby("City")[pollutants].transform(
+    forward_filled = air_data.groupby("City")[pollutants].transform(
         lambda group: group.ffill()
     )
 
@@ -133,3 +232,136 @@ def missing_value_analysis(df):
         "Interpolation Remaining Missing": interpolation_missing,
         "Forward Fill Remaining Missing": forward_fill_missing
     }
+air_data = air_data.sort_values(["City", "Date"])
+
+q7_result = missing_value_analysis(air_data)
+
+print("\nQ7 - Missing Value Percentages:")
+print(q7_result["Missing Percentages by City"])
+
+print("\nRemaining Missing Values After Interpolation:")
+print(q7_result["Interpolation Remaining Missing"])
+
+print("\nRemaining Missing Values After Forward Fill:")
+print(q7_result["Forward Fill Remaining Missing"])
+
+
+
+air_data["Season_Month"] = (air_data["Month"] % 12) + 1
+
+air_data["Q8_Season"] = pd.cut(
+    air_data["Season_Month"],
+    bins=[0, 3, 6, 10, 12],
+    labels=["Winter", "Summer", "Monsoon", "Post-Monsoon"]
+)
+
+seasonal_average = air_data.groupby(
+    ["City", "Q8_Season"],
+    observed=False
+).agg({
+    "PM2.5": "mean",
+    "AQI": "mean"
+})
+
+print("\nCity-wise Seasonal Average:")
+print(seasonal_average)
+
+seasonal_pivot = air_data.pivot_table(
+    index="City",
+    columns="Q8_Season",
+    values=["PM2.5", "AQI"],
+    aggfunc="mean",
+    margins=True,
+    observed=False
+)
+
+print("\nCity-by-Season Pivot Table:")
+print(seasonal_pivot)
+
+def pollutant_ranking(df):
+
+    pollutants = ['PM2.5', 'PM10', 'NO2', 'SO2']
+
+    long_df = pd.melt(
+        df,
+        id_vars=['City', 'Date'],
+        value_vars=pollutants,
+        var_name='Pollutant',
+        value_name='Concentration'
+    )
+    long_df = long_df.dropna(subset=['Concentration'])
+
+    pollutant_summary = long_df.groupby(
+        ['City', 'Pollutant']
+    )['Concentration'].mean()
+
+    print("\nCity-wise Pollutant Summary:")
+    print(pollutant_summary)
+    kochi_data = long_df[long_df['City'] == 'Kochi']
+
+    kochi_top5 = kochi_data.nlargest(
+        5, 'Concentration'
+    )
+
+    print("\nTop 5 Polluted Observations in Kochi:")
+    print(kochi_top5)
+
+    
+    delhi_data = long_df[long_df['City'] == 'Delhi']
+
+    delhi_top5 = delhi_data.nlargest(
+        5, 'Concentration'
+    )
+
+    print("\nTop 5 Polluted Observations in Delhi:")
+    print(delhi_top5)
+
+    return long_df, pollutant_summary, kochi_top5, delhi_top5
+long_air_data, pollutant_summary, kochi_top5, delhi_top5 = pollutant_ranking(air_data)
+air_data["Q8_Season"] = pd.cut(
+    air_data["Month"],
+    bins=[0, 2, 5, 9, 12],
+    labels=["Winter", "Summer", "Monsoon", "PostMonsoon"]
+)
+
+seasonal_average = air_data.groupby(
+    ["City", "Q8_Season"],
+    observed=False
+).agg({
+    "PM2.5": "mean",
+    "AQI": "mean"
+})
+
+print("City-wise Seasonal Average:")
+print(seasonal_average)
+seasonal_pivot = air_data.pivot_table(
+    index="City",
+    columns="Q8_Season",
+    values=["PM2.5", "AQI"],
+    aggfunc="mean",
+    margins=True,
+    observed=False
+)
+print("\nCity-by-Season Pivot Table:")
+print(seasonal_pivot)
+
+pollutant_names = ["PM2.5", "PM10", "NO2", "SO2"]
+long_data = pd.melt(
+    air_data,
+    id_vars=["City", "Date"],
+    value_vars=pollutant_names,
+    var_name="Pollutant",
+    value_name="Concentration"
+)
+print("Long Format Data:")
+print(long_data.head(10))
+long_data = long_data.dropna(subset=["Concentration"])
+city_data = long_data[
+    long_data["City"].isin(["Kochi", "Delhi"])
+]
+city_pollutant_groups = city_data.groupby(
+    ["City", "Pollutant"]
+)["Concentration"]
+top_five_readings = city_pollutant_groups.nlargest(5)
+print("\nTop 5 Pollutant Readings for Kochi and Delhi:")
+print(top_five_readings)
