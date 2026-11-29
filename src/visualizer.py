@@ -256,3 +256,35 @@ def create_interactive_dashboard(df):
     print(
         'Interactive dashboard generated successfully!'
     )
+
+if __name__ == "__main__":
+
+    from pathlib import Path
+
+    BASE_DIR = Path(__file__).resolve().parent.parent
+
+    DATA_PATH = BASE_DIR / "data" / "processed" / "clean_cpcb_city_day.csv"
+
+    # Create output folders
+    (BASE_DIR / "reports" / "figures").mkdir(
+        parents=True, exist_ok=True
+    )
+
+    df = pd.read_csv(DATA_PATH)
+
+    df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
+    df["AQI"] = pd.to_numeric(df["AQI"], errors="coerce")
+
+    # Q10 - AQI Trend
+    plot_aqi_trend(df, "Kochi")
+
+    # Q11 - Correlation Heatmap
+    plot_correlation_heatmap(df)
+
+    # Q11 - Seasonal Violin Plot
+    plot_seasonal_violin(df)
+
+    # Q12 - Interactive Dashboard
+    create_interactive_dashboard(df)
+
+    print("All visualizations generated successfully!")
